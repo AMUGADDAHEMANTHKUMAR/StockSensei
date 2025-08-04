@@ -1,0 +1,318 @@
+# Advanced Features Prompt for Freelance Invoice Generator
+
+## Settings Page with Dark Theme Toggle & Persistence
+
+Add these advanced features to the existing Freelance Invoice Generator:
+
+### 1. Settings Screen with Dark Theme Toggle
+```
+Create a comprehensive Settings screen with the following features:
+
+#### Settings Page Layout:
+- Add a "Settings" link in the main navigation sidebar
+- Create a clean settings page with organized sections:
+  - **Theme Preferences Section**
+  - **Notification Settings Section** 
+  - **Account Settings Section**
+  - **Export/Import Section**
+
+#### Dark Theme Implementation:
+- Add a toggle switch for Light/Dark theme selection
+- Implement CSS custom properties (CSS variables) for easy theme switching
+- Create two complete color schemes:
+  - Light theme: Clean whites, light grays, and professional blues
+  - Dark theme: Dark backgrounds, muted colors, high contrast text
+- Theme should affect all components: navbar, cards, forms, buttons, tables
+- Add smooth transition animations when switching themes (0.3s ease)
+
+#### Theme Persistence:
+- Save theme preference to browser localStorage
+- Initialize theme from localStorage on app startup
+- If no preference exists, detect user's system preference using:
+  ```javascript
+  window.matchMedia('(prefers-color-scheme: dark)')
+  ```
+- Maintain theme consistency across all browser tabs/windows
+- Theme should persist after browser restart
+```
+
+### 2. Email Notification System for Overdue Invoices
+```
+Implement automated email notifications using Node.js cron jobs:
+
+#### Backend Email Setup:
+- Install required packages: `npm install nodemailer node-cron`
+- Configure Nodemailer with SMTP settings (Gmail, SendGrid, or similar)
+- Create email templates for different notification types:
+  - Overdue invoice reminder
+  - Payment received confirmation
+  - New invoice sent notification
+
+#### Cron Job Implementation:
+- Set up daily cron job to check for overdue invoices
+- Schedule: Run every day at 9:00 AM
+- Logic: Find invoices where due_date < current_date AND status != 'paid'
+- Send personalized email to invoice clients
+- Log all email activities for tracking
+
+#### Email Templates:
+Create professional HTML email templates with:
+- Company branding/logo
+- Invoice details (number, amount, due date)
+- Payment instructions
+- Professional footer with contact information
+- Responsive design for mobile devices
+
+#### Database Tracking:
+- Add email_notifications table to track sent emails
+- Fields: invoice_id, email_type, sent_at, recipient_email, status
+- Prevent duplicate emails being sent for same invoice
+- Add email preferences to user settings
+```
+
+### 3. Notification Center
+```
+Add a notification system within the app:
+
+#### Notification Bell Icon:
+- Add notification bell icon in the top navigation
+- Show red badge with count of unread notifications
+- Dropdown menu showing recent notifications
+- Mark as read functionality
+
+#### Notification Types:
+- Overdue invoice alerts
+- Payment received notifications
+- System updates
+- Email delivery status updates
+
+#### Notification Storage:
+- Create notifications database table
+- Store notifications with timestamps
+- Allow users to mark as read/unread
+- Auto-delete old notifications (30+ days)
+```
+
+## Complete Implementation Code Structure:
+
+### Frontend (React) Updates:
+```javascript
+// Theme Context Provider
+import React, { createContext, useContext, useState, useEffect } from 'react';
+
+const ThemeContext = createContext();
+
+export const ThemeProvider = ({ children }) => {
+  const [darkMode, setDarkMode] = useState(() => {
+    // Check localStorage first
+    const saved = localStorage.getItem('darkMode');
+    if (saved !== null) {
+      return JSON.parse(saved);
+    }
+    // Fallback to system preference
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('darkMode', JSON.stringify(darkMode));
+    // Apply theme to document root
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
+
+  const toggleTheme = () => setDarkMode(!darkMode);
+
+  return (
+    <ThemeContext.Provider value={{ darkMode, toggleTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+};
+
+export const useTheme = () => useContext(ThemeContext);
+```
+
+### CSS Theme Variables:
+```css
+:root[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f8f9fa;
+  --text-primary: #1a1a1a;
+  --text-secondary: #6c757d;
+  --border-color: #e0e0e0;
+  --accent-color: #007bff;
+}
+
+:root[data-theme="dark"] {
+  --bg-primary: #1a1a1a;
+  --bg-secondary: #2d2d2d;
+  --text-primary: #ffffff;
+  --text-secondary: #b0b0b0;
+  --border-color: #404040;
+  --accent-color: #4dabf7;
+}
+
+* {
+  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+```
+
+### Backend Email Service:
+```javascript
+// services/emailService.js
+const nodemailer = require('nodemailer');
+const cron = require('node-cron');
+
+const transporter = nodemailer.createTransporter({
+  service: 'gmail',
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASSWORD
+  }
+});
+
+const checkOverdueInvoices = async () => {
+  const overdueInvoices = await Invoice.find({
+    due_date: { $lt: new Date() },
+    status: { $ne: 'paid' }
+  }).populate('user_id');
+
+  for (const invoice of overdueInvoices) {
+    await sendOverdueNotification(invoice);
+  }
+};
+
+// Schedule cron job - runs daily at 9 AM
+cron.schedule('0 9 * * *', () => {
+  console.log('Checking for overdue invoices...');
+  checkOverdueInvoices();
+});
+
+const sendOverdueNotification = async (invoice) => {
+  const emailTemplate = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2>Invoice Overdue Reminder</h2>
+      <p>Dear ${invoice.client_name},</p>
+      <p>This is a friendly reminder that your invoice is now overdue.</p>
+      <div style="background: #f8f9fa; padding: 20px; margin: 20px 0; border-radius: 8px;">
+        <h3>Invoice Details:</h3>
+        <p><strong>Invoice Number:</strong> ${invoice.invoice_number}</p>
+        <p><strong>Amount:</strong> $${invoice.total_amount}</p>
+        <p><strong>Due Date:</strong> ${invoice.due_date}</p>
+      </div>
+      <p>Please process payment at your earliest convenience.</p>
+      <p>Best regards,<br>${invoice.user_id.name}</p>
+    </div>
+  `;
+
+  const mailOptions = {
+    from: process.env.EMAIL_USER,
+    to: invoice.client_email,
+    subject: `Overdue Invoice Reminder - ${invoice.invoice_number}`,
+    html: emailTemplate
+  };
+
+  try {
+    await transporter.sendMail(mailOptions);
+    console.log(`Overdue notification sent for invoice ${invoice.invoice_number}`);
+  } catch (error) {
+    console.error('Email sending failed:', error);
+  }
+};
+```
+
+### Settings Component:
+```javascript
+import React from 'react';
+import { useTheme } from '../contexts/ThemeContext';
+
+const Settings = () => {
+  const { darkMode, toggleTheme } = useTheme();
+
+  return (
+    <div className="settings-container">
+      <h1>Settings</h1>
+      
+      <div className="settings-section">
+        <h2>Theme Preferences</h2>
+        <div className="setting-item">
+          <label className="toggle-switch">
+            <input 
+              type="checkbox" 
+              checked={darkMode} 
+              onChange={toggleTheme}
+            />
+            <span className="slider">
+              <span className="slider-label">
+                {darkMode ? 'Dark Mode' : 'Light Mode'}
+              </span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="settings-section">
+        <h2>Email Notifications</h2>
+        <div className="setting-item">
+          <label>
+            <input type="checkbox" defaultChecked />
+            Send overdue invoice reminders
+          </label>
+        </div>
+        <div className="setting-item">
+          <label>
+            <input type="checkbox" defaultChecked />
+            Payment received notifications
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+};
+```
+
+## Environment Variables Required:
+```
+EMAIL_USER=your-email@gmail.com
+EMAIL_PASSWORD=your-app-password
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+```
+
+## Additional Database Tables:
+```sql
+-- Notifications table
+CREATE TABLE notifications (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),
+    type VARCHAR(50) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    message TEXT,
+    read BOOLEAN DEFAULT false,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Email logs table
+CREATE TABLE email_logs (
+    id SERIAL PRIMARY KEY,
+    invoice_id INTEGER REFERENCES invoices(id),
+    recipient_email VARCHAR(255) NOT NULL,
+    email_type VARCHAR(50) NOT NULL,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(20) DEFAULT 'sent'
+);
+```
+
+## Testing Instructions:
+1. Create test invoices with past due dates
+2. Run the application and verify cron job triggers
+3. Check email delivery in your inbox
+4. Test theme switching and verify persistence
+5. Close/reopen browser to confirm theme memory
+6. Test on different devices and screen sizes
+
+This implementation provides a complete theming system with persistence and automated email notifications for overdue invoices, making your invoice generator truly production-ready!
